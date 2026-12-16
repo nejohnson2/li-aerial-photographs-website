@@ -32,11 +32,15 @@ aerial photography collection (1938–1970). Local Flask proof of concept.
 ## Data
 
 The site reads (read-only) from the collection drive; nothing is written to it.
-Set the location in `.env`:
+Its location is the only configuration the project needs — set it in `.env`:
 
 ```
-DATA_ROOT=/path/to/LI-Aerial-Photography
+DATA_ROOT=/Volumes/YourDrive/data/LI-Aerial-Photography
 ```
+
+That directory must contain `from_digital_commons/`. Everything else the site
+needs (`data/`, `cache/`) is generated from it by the `make` steps below. There
+are no API keys or credentials anywhere in the stack.
 
 Surveys served (from `from_digital_commons/`):
 
@@ -55,14 +59,33 @@ Surveys served (from `from_digital_commons/`):
 Requires Python 3.11+ and GDAL command-line tools (`brew install gdal`) for the
 optional overview step.
 
+**The one thing you must supply is the location of the collection drive.**
+`.env.example` ships with a placeholder (`/path/to/LI-Aerial-Photography`) that
+exists nowhere — edit `DATA_ROOT` to the real path before running anything
+past `make setup`, and make sure the drive is mounted and readable.
+
 ```sh
-cp .env.example .env          # adjust DATA_ROOT if needed
+cp .env.example .env          # then EDIT .env: set DATA_ROOT to the drive path
 make setup                    # create .venv and install dependencies
-make catalog                  # build data/catalog.json + data/footprints.geojson
+make catalog                  # REQUIRED — builds data/catalog.json + data/footprints.geojson
 make thumbnails               # pre-generate cache/thumbs/ (optional but recommended)
 make overviews                # local mosaic overviews for fast map tiles (slow, one-time)
 make serve                    # run at http://127.0.0.1:5050
 ```
+
+`data/` and `cache/` are generated, not cloned — a fresh checkout has neither.
+`make catalog` is not optional: the map and gallery read everything they
+display from the two files it writes. Run the steps in the order above.
+
+### Troubleshooting a fresh install
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `make catalog` ends in `FileNotFoundError: .../path/to/LI-Aerial-Photography/...` | `DATA_ROOT` still the placeholder, or the drive is not mounted | Set `DATA_ROOT` in `.env`; confirm the path exists and contains `from_digital_commons/` |
+| Pages load but the map is empty and the gallery shows no cards | `make catalog` was skipped — `data/` is missing | Run `make catalog`. (The pages themselves return 200, so the browser shows only empty chrome; `/api/catalog` returns a 503 explaining this, and the server log records it.) |
+| Address search spins, then fails | Same missing `data/footprints.geojson` | Run `make catalog` |
+| Map imagery blank or very slow at high zoom | Drive unreachable, so only local overviews are available | Remount the drive; the log prints `base rasters unreachable` when this happens |
+| Thumbnails are broken images | `make thumbnails` not run | Run `make thumbnails` (safe to re-run; skips existing) |
 
 `make overviews` copies each survey VRT into `cache/mosaics/` and builds
 external overviews there (the data volume is never modified). Without it the
